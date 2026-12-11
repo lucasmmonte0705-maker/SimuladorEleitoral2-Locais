@@ -1,0 +1,81 @@
+name: Publicar dados de locais de votação
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: "Commit do Sigoli-TSE a importar"
+        required: true
+        default: "1264267a2e05f98e109563a967c6021a20688acd"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-locais
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar snapshot fixado do Sigoli-TSE
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 "https://github.com/matheus-sigoli/Sigoli-TSE/archive/${SOURCE_SHA}.zip" -o /tmp/sigoli.zip
+          mkdir -p /tmp/source
+          unzip -q /tmp/sigoli.zip -d /tmp/source
+          SRC="$(find /tmp/source -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          test -d "$SRC/public/data"
+          echo "SRC=$SRC" >> "$GITHUB_ENV"
+
+      - name: Montar pacote apenas com locais, Presidente, Governador e Senador
+        run: |
+          set -euo pipefail
+          mkdir -p _site/data _site/geo
+          cd "$SRC/public"
+
+          # Resultados por local: exclui deputado federal e estadual.
+          find data -type f \( -path 'data/*/presidente/*/locais/*.json' -o -path 'data/*/governador/*/locais/*.json' -o -path 'data/*/senador/*/locais/*.json' \) -print0 |
+            while IFS= read -r -d '' f; do mkdir -p "$GITHUB_WORKSPACE/_site/$(dirname "$f")"; cp "$f" "$GITHUB_WORKSPACE/_site/$f"; done
+
+          # Catálogo atual de locais e malhas das áreas de locais por município.
+          if [ -d geo/locais ]; then cp -a geo/locais _PLACEHOLDER_ 2>/dev/null || true; fi
+          mkdir -p "$GITHUB_WORKSPACE/_site/geo"
+          [ ! -d geo/locais ] || cp -a geo/locais "$GITHUB_WORKSPACE/_site/geo/"
+          [ ! -d geo/locais-areas ] || cp -a geo/locais-areas "$GITHUB_WORKSPACE/_site/geo/"
+
+          # Catálogos e mapeamentos históricos.
+          find geo -mindepth 3 -maxdepth 3 -type f -path 'geo/*/locais/*.json' -print0 |
+            while IFS= read -r -d '' f; do mkdir -p "$GITHUB_WORKSPACE/_site/$(dirname "$f")"; cp "$f" "$GITHUB_WORKSPACE/_site/$f"; done
+          find geo -mindepth 3 -maxdepth 3 -type f -path 'geo/*/locais-areas/*.json' -print0 |
+            while IFS= read -r -d '' f; do mkdir -p "$GITHUB_WORKSPACE/_site/$(dirname "$f")"; cp "$f" "$GITHUB_WORKSPACE/_site/$f"; done
+
+          cd "$GITHUB_WORKSPACE"
+          cat > _site/index.html <<'HTML'
+          <!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Dados de locais — Simulador Eleitoral</title><body><h1>Dados de locais de votação</h1><p>Pacote de dados geográficos e resultados por local do Sigoli-TSE, separado do site principal.</p><p>Inclui Presidente, Governador e Senador. Não inclui Deputado Federal ou Estadual.</p><p>Os arquivos são carregados sob demanda pelo Simulador Eleitoral.</p></body></html>
+          HTML
+          FILES=$(find _site -type f | wc -l)
+          BYTES=$(du -sb _site | cut -f1)
+          echo "Arquivos: $FILES; bytes: $BYTES"
+          test "$FILES" -gt 1000
+          # Limite de segurança abaixo do teto de 1 GB do GitHub Pages.
+          test "$BYTES" -lt 950000000
+
+      - name: Configurar GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Enviar artefato do Pages
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+      - name: Publicar
+        id: deployment
+        uses: actions/deploy-pages@v4
