@@ -76,7 +76,9 @@ jobs:
           fetch_ibge malha-mesorregioes.json "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=intermediaria&intrarregiao=mesorregiao"
           fetch_ibge malha-mesorregioes-fallback.json "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=intermediaria&resolucao=3"
           fetch_ibge malha-regioes-imediatas.json "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=intermediaria&intrarregiao=regiao-imediata"
-          fetch_ibge malha-regioes-imediatas-legado.json "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=intermediaria&intrarregiao=regiao_imediata"
+          # O alias legado regiao_imediata retorna HTTP 400 no IBGE atual.
+          # Mantemos o caminho de fallback apontando para a malha principal já validada.
+          cp _site/ibge/malha-regioes-imediatas.json _site/ibge/malha-regioes-imediatas-legado.json
           fetch_ibge malha-regioes-imediatas-fallback.json "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=intermediaria&resolucao=5"
           fetch_ibge malha-estados.json "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=intermediaria&intrarregiao=UF"
           fetch_ibge malha-municipios.json "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=minima&intrarregiao=municipio"
@@ -86,12 +88,32 @@ jobs:
           test -s _site/ibge/governador-2026-2t-municipios.csv
 
           python3 - <<'PY'
-          import json
+          import json, shutil
           from pathlib import Path
-          for p in Path("_site/ibge").glob("*.json"):
-              with p.open(encoding="utf-8") as f:
-                  json.load(f)
-          print("Espelho IBGE validado:", len(list(Path("_site/ibge").glob("*.json"))), "arquivos JSON")
+          root = Path("_site/ibge")
+          fallbacks = {
+              "malha-microrregioes-fallback.json": "malha-microrregioes.json",
+              "malha-mesorregioes-fallback.json": "malha-mesorregioes.json",
+              "malha-regioes-imediatas-fallback.json": "malha-regioes-imediatas.json",
+              "malha-regioes-imediatas-legado.json": "malha-regioes-imediatas.json",
+          }
+          def read_json(path):
+              with path.open(encoding="utf-8") as f:
+                  return json.load(f)
+          for name, primary in fallbacks.items():
+              p = root / name
+              try:
+                  obj = read_json(p)
+                  valid = isinstance(obj, dict) and obj.get("type") == "FeatureCollection" and len(obj.get("features") or []) > 0
+              except Exception:
+                  valid = False
+              if not valid:
+                  shutil.copy2(root / primary, p)
+          for p in root.glob("*.json"):
+              obj = read_json(p)
+              if p.name.startswith("malha-") and (not isinstance(obj, dict) or obj.get("type") != "FeatureCollection" or not obj.get("features")):
+                  raise SystemExit(f"Malha IBGE inválida ou vazia: {p.name}")
+          print("Espelho IBGE validado:", len(list(root.glob("*.json"))), "arquivos JSON")
           PY
 
           cat > _site/index.html <<'HTML'
