@@ -26,7 +26,7 @@ jobs:
     steps:
       - name: Baixar snapshot fixado do Sigoli-TSE
         env:
-          SOURCE_SHA: ${{ inputs.source_sha }}
+          SOURCE_SHA: ${{ inputs.source_sha || '1264267a2e05f98e109563a967c6021a20688acd' }}
         run: |
           set -euo pipefail
           curl -L --fail --retry 3 "https://github.com/matheus-sigoli/Sigoli-TSE/archive/${SOURCE_SHA}.zip" -o /tmp/sigoli.zip
