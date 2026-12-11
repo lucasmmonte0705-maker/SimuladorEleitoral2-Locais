@@ -1,6 +1,9 @@
 name: Publicar dados de locais de votação
 
 on:
+  push:
+    paths:
+      - '.github/workflows/deploy-locais.yml'
   workflow_dispatch:
     inputs:
       source_sha:
