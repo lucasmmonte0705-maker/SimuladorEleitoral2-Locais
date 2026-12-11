@@ -55,6 +55,42 @@ jobs:
             while IFS= read -r -d '' f; do mkdir -p "$GITHUB_WORKSPACE/_site/$(dirname "$f")"; cp "$f" "$GITHUB_WORKSPACE/_site/$f"; done
 
           cd "$GITHUB_WORKSPACE"
+
+          # Espelho estático dos recursos do IBGE usados pelo mapa.
+          mkdir -p _site/ibge
+          fetch_ibge() {
+            local name="$1"
+            local url="$2"
+            curl -fL --retry 4 --retry-delay 2 "$url" -o "_site/ibge/$name"
+            test -s "_site/ibge/$name"
+          }
+          fetch_ibge municipios.json "https://servicodados.ibge.gov.br/api/v1/localidades/municipios"
+          fetch_ibge microrregioes.json "https://servicodados.ibge.gov.br/api/v1/localidades/microrregioes"
+          fetch_ibge mesorregioes.json "https://servicodados.ibge.gov.br/api/v1/localidades/mesorregioes"
+          fetch_ibge regioes-imediatas.json "https://servicodados.ibge.gov.br/api/v1/localidades/regioes-imediatas"
+          fetch_ibge malha-microrregioes.json "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=intermediaria&intrarregiao=microrregiao"
+          fetch_ibge malha-microrregioes-fallback.json "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=intermediaria&resolucao=4"
+          fetch_ibge malha-mesorregioes.json "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=intermediaria&intrarregiao=mesorregiao"
+          fetch_ibge malha-mesorregioes-fallback.json "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=intermediaria&resolucao=3"
+          fetch_ibge malha-regioes-imediatas.json "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=intermediaria&intrarregiao=regiao-imediata"
+          fetch_ibge malha-regioes-imediatas-legado.json "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=intermediaria&intrarregiao=regiao_imediata"
+          fetch_ibge malha-regioes-imediatas-fallback.json "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=intermediaria&resolucao=5"
+          fetch_ibge malha-estados.json "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=intermediaria&intrarregiao=UF"
+          fetch_ibge malha-municipios.json "https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=minima&intrarregiao=municipio"
+
+          # Cópia estática da tabela municipal do 2º turno de Governador/2026.
+          curl -fL --retry 4 --retry-delay 2 "https://nopolitica.com.br/dados/2026/governador-2-turno-municipios.csv" -o _site/ibge/governador-2026-2t-municipios.csv
+          test -s _site/ibge/governador-2026-2t-municipios.csv
+
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          for p in Path("_site/ibge").glob("*.json"):
+              with p.open(encoding="utf-8") as f:
+                  json.load(f)
+          print("Espelho IBGE validado:", len(list(Path("_site/ibge").glob("*.json"))), "arquivos JSON")
+          PY
+
           cat > _site/index.html <<'HTML'
           <!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Dados de locais — Simulador Eleitoral</title><body><h1>Dados de locais de votação</h1><p>Pacote de dados geográficos e resultados por local do Sigoli-TSE, separado do site principal.</p><p>Inclui Presidente, Governador e Senador. Não inclui Deputado Federal ou Estadual.</p><p>Os arquivos são carregados sob demanda pelo Simulador Eleitoral.</p></body></html>
           HTML
