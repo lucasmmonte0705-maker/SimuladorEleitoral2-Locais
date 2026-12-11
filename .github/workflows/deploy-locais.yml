@@ -44,7 +44,6 @@ jobs:
             while IFS= read -r -d '' f; do mkdir -p "$GITHUB_WORKSPACE/_site/$(dirname "$f")"; cp "$f" "$GITHUB_WORKSPACE/_site/$f"; done
 
           # Catálogo atual de locais e malhas das áreas de locais por município.
-          if [ -d geo/locais ]; then cp -a geo/locais _PLACEHOLDER_ 2>/dev/null || true; fi
           mkdir -p "$GITHUB_WORKSPACE/_site/geo"
           [ ! -d geo/locais ] || cp -a geo/locais "$GITHUB_WORKSPACE/_site/geo/"
           [ ! -d geo/locais-areas ] || cp -a geo/locais-areas "$GITHUB_WORKSPACE/_site/geo/"
