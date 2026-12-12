@@ -119,6 +119,10 @@ jobs:
           cat > _site/index.html <<'HTML'
           <!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Dados de locais — Simulador Eleitoral</title><body><h1>Dados de locais de votação</h1><p>Pacote de dados geográficos e resultados por local do Sigoli-TSE, separado do site principal.</p><p>Inclui Presidente, Governador e Senador. Não inclui Deputado Federal ou Estadual.</p><p>Os arquivos são carregados sob demanda pelo Simulador Eleitoral.</p></body></html>
           HTML
+          # Compacta resultados e malhas Sigoli. O HTML atualizado busca .json.gz
+          # e descomprime cada arquivo sob demanda; os JSON do IBGE ficam intactos.
+          find _site/data _site/geo -type f -name '*.json' -print0 |
+            while IFS= read -r -d '' f; do gzip -9 -n "$f"; done
           FILES=$(find _site -type f | wc -l)
           BYTES=$(du -sb _site | cut -f1)
           echo "Arquivos: $FILES; bytes: $BYTES"
